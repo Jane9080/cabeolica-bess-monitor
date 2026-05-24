@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cabeolica BESS Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #0a1628; color: white; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { text-align: center; padding: 20px; background: linear-gradient(135deg, #1a3a5c, #0d6e4a); border-radius: 12px; margin-bottom: 20px; }
+        .header h1 { font-size: 24px; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .card { background: #162d50; padding: 20px; border-radius: 10px; text-align: center; }
+        .card .value { font-size: 32px; font-weight: bold; color: #4caf50; }
+        .card .label { font-size: 13px; color: #94a3b8; margin-top: 5px; }
+        .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .chart-box { background: #162d50; padding: 20px; border-radius: 10px; }
+        @media (max-width: 768px) { .charts { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔋 Cabeolica BESS Monitor</h1>
+            <p style="opacity:0.8;">Monitorização do Estado de Saúde da Bateria</p>
+        </div>
+        
+        <div class="cards">
+            <div class="card"><div class="value" id="sohValue">--</div><div class="label">SOH (%)</div></div>
+            <div class="card"><div class="value" id="tempValue">--</div><div class="label">Temperatura (°C)</div></div>
+            <div class="card"><div class="value" id="voltageValue">--</div><div class="label">Tensão (V)</div></div>
+            <div class="card"><div class="value" id="currentValue">--</div><div class="label">Corrente (A)</div></div>
+        </div>
+        
+        <div class="charts">
+            <div class="chart-box"><h3>📈 Tendência SOH</h3><canvas id="sohChart"></canvas></div>
+            <div class="chart-box"><h3>⚡ Tensão vs Corrente</h3><canvas id="viChart"></canvas></div>
+        </div>
+    </div>
+
+<script>
+    const API_BASE = '/api';
+
+    async function loadDashboard() {
+        try {
+            // Dados mais recentes
+            const latest = await fetch(`${API_BASE}/measurements/latest`).then(r => r.json());
+            document.getElementById('sohValue').textContent = latest.soh + '%';
+            document.getElementById('tempValue').textContent = latest.temperature + '°C';
+            document.getElementById('voltageValue').textContent = latest.voltage + 'V';
+            document.getElementById('currentValue').textContent = latest.current + 'A';
+            
+            // Gráfico SOH
+            const sohData = await fetch(`${API_BASE}/measurements/soh-history`).then(r => r.json());
+            const sohCtx = document.getElementById('sohChart').getContext('2d');
+            new Chart(sohCtx, {
+                type: 'line',
+                data: {
+                    labels: sohData.map(d => new Date(d.created_at).toLocaleDateString()),
+                    datasets: [{
+                        label: 'SOH (%)',
+                        data: sohData.map(d => d.soh),
+                        borderColor: '#4caf50',
+                        backgroundColor: 'rgba(76,175,80,0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: { responsive: true, plugins: { legend: { labels: { color: 'white' } } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
+            });
+            
+            // Gráfico Tensão vs Corrente
+            const viData = await fetch(`${API_BASE}/measurements/vi-history`).then(r => r.json());
+            const viCtx = document.getElementById('viChart').getContext('2d');
+            new Chart(viCtx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Tensão vs Corrente',
+                        data: viData.map(d => ({ x: d.current, y: d.voltage })),
+                        backgroundColor: '#2196f3',
+                        pointRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { labels: { color: 'white' } } },
+                    scales: {
+                        x: { title: { display: true, text: 'Corrente (A)', color: '#94a3b8' }, ticks: { color: '#94a3b8' } },
+                        y: { title: { display: true, text: 'Tensão (V)', color: '#94a3b8' }, ticks: { color: '#94a3b8' } }
+                    }
+                }
+            });
+        } catch (err) {
+            console.error('Erro:', err);
+        }
+    }
+    
+    loadDashboard();
+</script>
+</body>
+</html>
